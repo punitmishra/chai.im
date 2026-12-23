@@ -131,6 +131,21 @@ export default function ConversationPage() {
     }
   }, [isSelfChat, isGroupChat, groupId, fetchGroupDetails, fetchGroupMembers]);
 
+  // Send read receipts for the peer's messages when a 1:1 conversation is viewed,
+  // so the sender sees the 'read' status. (Self chats have no peer; group
+  // read-receipts are a server-side no-op today.) Dedupe so we only ack each once.
+  const readSentRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (isSelfChat || isGroupChat || !conversation) return;
+    const ids = messages
+      .filter((m) => m.senderId !== user?.id && m.status !== 'read')
+      .map((m) => m.id)
+      .filter((id) => !id.startsWith('pending') && !readSentRef.current.has(id));
+    if (ids.length === 0) return;
+    ids.forEach((id) => readSentRef.current.add(id));
+    getWebSocketClient().markRead(conversationId, ids);
+  }, [messages, isSelfChat, isGroupChat, conversationId, conversation, user?.id]);
+
   // Auto-scroll to bottom when messages change
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

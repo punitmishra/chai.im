@@ -223,11 +223,11 @@ export class CryptoManager {
     }
     /**
      * Import a session from storage.
-     * @param {string} _peer_id
+     * @param {string} peer_id
      * @param {Uint8Array} data
      */
-    importSession(_peer_id, data) {
-        const ptr0 = passStringToWasm0(_peer_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    importSession(peer_id, data) {
+        const ptr0 = passStringToWasm0(peer_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
         const len1 = WASM_VECTOR_LEN;

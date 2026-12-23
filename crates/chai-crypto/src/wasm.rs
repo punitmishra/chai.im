@@ -299,15 +299,10 @@ impl CryptoManager {
 
     /// Import a session from storage.
     #[wasm_bindgen(js_name = importSession)]
-    pub fn import_session(&mut self, _peer_id: &str, data: &[u8]) -> Result<(), JsValue> {
-        use crate::session::Session;
-
-        let _session = Session::import(data)
-            .map_err(|e| JsValue::from_str(&format!("Import failed: {}", e)))?;
-
-        // Use internal method - need to add this to SessionManager
-        // For now, this is a placeholder
-        Err(JsValue::from_str("Session import not yet implemented"))
+    pub fn import_session(&mut self, peer_id: &str, data: &[u8]) -> Result<(), JsValue> {
+        self.inner
+            .import_session(peer_id, data)
+            .map_err(|e| JsValue::from_str(&format!("Import failed: {}", e)))
     }
 }
 
