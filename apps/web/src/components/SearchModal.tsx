@@ -234,7 +234,6 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
   const navigateToMessage = (result: SearchResult) => {
     onClose();
     router.push(`/chat/${result.message.conversationId}`);
-    // TODO: Scroll to specific message
   };
 
   const formatTimestamp = (timestamp: number) => {
