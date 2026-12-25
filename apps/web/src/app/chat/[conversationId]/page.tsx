@@ -77,10 +77,8 @@ export default function ConversationPage() {
   const messageShortcuts = useMessageShortcuts({
     enabled: true,
     onOpenThread: (messageId) => openThread(messageId),
-    onEditMessage: (messageId) => {
-      // TODO: Implement edit mode
-      console.log('Edit message:', messageId);
-    },
+    // Message edit is intentionally omitted: it has no server support, so no
+    // edit affordance is offered to users (see MessageBubble actions).
     onAddReaction: (messageId) => {
       setShowReactionPickerForMessage(messageId);
     },
@@ -635,8 +633,8 @@ export default function ConversationPage() {
             />
             <IconButton
               type="button"
-              aria-label="Attach file"
-              title="Attach file"
+              aria-label="Attach file (not end-to-end encrypted)"
+              title="Attach file — files are not yet end-to-end encrypted"
               size="lg"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}

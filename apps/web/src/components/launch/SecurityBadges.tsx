@@ -60,8 +60,8 @@ const badges: Badge[] = [
         />
       </svg>
     ),
-    label: 'Zero Knowledge',
-    description: 'We cannot read your messages',
+    label: 'Content Encrypted',
+    description: 'Only you and your recipients can read message content',
   },
 ];
 

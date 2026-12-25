@@ -17,6 +17,15 @@ export function AttachmentDisplay({ attachments, isSelf }: AttachmentDisplayProp
       {attachments.map((attachment) => (
         <AttachmentItem key={attachment.id} attachment={attachment} isSelf={isSelf} />
       ))}
+      <p
+        className="flex items-center gap-1 text-[11px] text-amber-500/80"
+        title="Unlike message text, file attachments are not yet end-to-end encrypted. The server can read them."
+      >
+        <svg className="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M8 11V7a4 4 0 118 0m-9 4h10a2 2 0 012 2v6a2 2 0 01-2 2H7a2 2 0 01-2-2v-6a2 2 0 012-2z" />
+        </svg>
+        <span>Not end-to-end encrypted</span>
+      </p>
     </div>
   );
 }

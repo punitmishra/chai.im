@@ -62,7 +62,7 @@ export default function Home() {
             <p className="text-xl text-slate-400 mt-4 max-w-md mx-auto">
               End-to-end encrypted messaging.
               <br />
-              Zero knowledge. Zero compromise.
+              Only you and your recipients can read your message content.
             </p>
           </div>
 
@@ -125,8 +125,8 @@ export default function Home() {
             />
             <Feature
               icon="🤖"
-              title="Local AI"
-              description="Privacy-first AI features"
+              title="On-device Search"
+              description="Semantic search runs locally"
               delay={3}
             />
           </div>
