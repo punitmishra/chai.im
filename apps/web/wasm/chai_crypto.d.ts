@@ -66,7 +66,7 @@ export class CryptoManager {
     /**
      * Import a session from storage.
      */
-    importSession(_peer_id: string, data: Uint8Array): void;
+    importSession(peer_id: string, data: Uint8Array): void;
     /**
      * Initiate a session and encrypt the first message (Prekey message).
      * Returns PrekeyMessagePayload as bincode bytes, compatible with CLI.

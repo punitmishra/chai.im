@@ -256,6 +256,14 @@ impl SessionManager {
         self.sessions.get_mut(peer_id)
     }
 
+    /// Restore a previously-exported session for a peer (e.g. rehydrated from
+    /// client-side storage after a reload). Overwrites any existing session.
+    pub fn import_session(&mut self, peer_id: &str, data: &[u8]) -> Result<()> {
+        let session = Session::import(data)?;
+        self.sessions.insert(peer_id.to_string(), session);
+        Ok(())
+    }
+
     /// Encrypt a message for a peer.
     pub fn encrypt(&mut self, peer_id: &str, plaintext: &[u8]) -> Result<EncryptedMessage> {
         let session = self
@@ -432,6 +440,32 @@ mod tests {
         assert!(bob.group_decrypt("other", alice_id, &m1).is_err());
         // Alice cannot encrypt for a group she has no sender key in.
         assert!(alice.group_encrypt("other", b"x").is_err());
+    }
+
+    #[test]
+    fn import_session_restores_usable_session() {
+        // Establish alice<->bob and exchange one message.
+        let mut alice = SessionManager::new();
+        let mut bob = SessionManager::new();
+        bob.generate_one_time_prekeys(10);
+        let (_, initial) = alice
+            .initiate_session("bob".into(), &bob.get_prekey_bundle())
+            .unwrap();
+        bob.receive_session("alice".into(), &initial).unwrap();
+        let m1 = alice.encrypt("bob", b"first").unwrap();
+        assert_eq!(bob.decrypt("alice", &m1).unwrap(), b"first");
+
+        // Export bob's session, then rehydrate a FRESH manager from it
+        // (simulating a page reload where only exported bytes survived).
+        let exported = bob.get_session("alice").unwrap().export().unwrap();
+        let mut bob2 = SessionManager::new();
+        assert!(bob2.get_session("alice").is_none());
+        bob2.import_session("alice", &exported).unwrap();
+        assert!(bob2.get_session("alice").is_some());
+
+        // The restored session continues the ratchet and decrypts the next message.
+        let m2 = alice.encrypt("bob", b"after reload").unwrap();
+        assert_eq!(bob2.decrypt("alice", &m2).unwrap(), b"after reload");
     }
 
     #[test]
