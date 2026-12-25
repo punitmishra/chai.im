@@ -103,25 +103,25 @@ This document outlines the parallel implementation of features across both CLI a
 - [ ] Emoji rendering in messages
 - [ ] CLI emoji display (Unicode)
 
-**Database Schema** (SQLite for lightweight):
+**Database Schema** (PostgreSQL via SQLx):
 ```sql
 -- Custom emojis table
 CREATE TABLE custom_emojis (
-  id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL,
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL,
   name TEXT NOT NULL,        -- :custom_name:
-  image_data BLOB NOT NULL,  -- Base64 encoded image
-  created_at INTEGER NOT NULL,
+  image_data BYTEA NOT NULL, -- image bytes
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE(user_id, name)
 );
 
 -- Message reactions table
 CREATE TABLE message_reactions (
-  id TEXT PRIMARY KEY,
-  message_id TEXT NOT NULL,
-  user_id TEXT NOT NULL,
+  id UUID PRIMARY KEY,
+  message_id UUID NOT NULL,
+  user_id UUID NOT NULL,
   emoji TEXT NOT NULL,       -- Unicode or :custom_name:
-  created_at INTEGER NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE(message_id, user_id, emoji)
 );
 ```
@@ -297,22 +297,25 @@ ALTER TABLE messages ADD COLUMN is_pinned BOOLEAN DEFAULT FALSE;
 
 ---
 
-## Database Choice: SQLite
+## Database Choice: PostgreSQL
 
-Using SQLite for lightweight, embedded database:
+The server uses **PostgreSQL** via SQLx (runtime queries, async pool). This is the
+actual implementation — see `crates/chai-server/src/state.rs` (`PgPool`,
+`PgPoolOptions`) and the migrations in `crates/chai-server/migrations/*.sql`.
+
+> Note: earlier drafts of this plan proposed SQLite. That was never shipped; the
+> codebase is PostgreSQL throughout.
 
 **Rationale**:
-- Zero configuration
-- Single file database
-- Perfect for message/emoji storage
-- Easy backup (just copy file)
-- Supports full-text search (FTS5)
+- Mature async driver (SQLx `postgres`) with a connection pool
+- Managed Postgres on Fly.io for the deployed backend
+- Full-text and JSON support without extra setup
 
 **Server Integration**:
-```rust
-// crates/chai-server/Cargo.toml
+```toml
+# crates/chai-server/Cargo.toml
 [dependencies]
-rusqlite = { version = "0.31", features = ["bundled"] }
+sqlx = { version = "...", features = ["runtime-tokio", "postgres", "uuid", "chrono"] }
 ```
 
 **Client-Side** (Web):

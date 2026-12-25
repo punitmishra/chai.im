@@ -13,7 +13,7 @@
   <br>
 </h1>
 
-<h4 align="center">Military-grade encrypted messaging. Zero compromise on privacy.</h4>
+<h4 align="center">End-to-end encrypted messaging built on the Signal Protocol. Privacy-first, work in progress.</h4>
 
 <p align="center">
   <a href="#features">Features</a> •
@@ -28,9 +28,18 @@
 
 ## Why Chai.im?
 
-In an era of surveillance capitalism, **Chai.im** stands as a fortress for your conversations. Built from the ground up with security-first architecture, we use the same **Signal Protocol** trusted by journalists, activists, and security professionals worldwide.
+**Chai.im** is a security-first messaging project built on an independent implementation of the **Signal Protocol** (X3DH + Double Ratchet). Message **bodies** are end-to-end encrypted — the server stores and relays ciphertext, not plaintext.
 
-> **No plaintext ever touches our servers.** Your messages are encrypted end-to-end, and even we can't read them.
+> ⚠️ **Honest scope.** E2E encryption protects message *content* against a passive or
+> honest-but-curious server. It does **not** yet defend against an actively malicious
+> server: identity-key verification (safety numbers / QR) is not wired up, so clients
+> trust whatever keys the server hands them (no TOFU) and an active server could MITM
+> conversations undetected. In addition, **file attachments are stored server-side in
+> cleartext**, and **metadata** (who talks to whom, when, message sizes, group
+> membership) is visible to the server. This is **not** a zero-knowledge system, and
+> the crypto has **not** been independently audited. See
+> [Current Limitations & Security Caveats](CLAUDE.md#current-limitations--security-caveats)
+> before relying on it for anything sensitive.
 
 ---
 
@@ -51,7 +60,10 @@ In an era of surveillance capitalism, **Chai.im** stands as a fortress for your 
 - **Progressive Web App** — Install on any device, works offline
 - **Terminal Client** — Full-featured TUI for developers (Vim keybindings!)
 - **Code Snippets** — Syntax-highlighted code sharing with 100+ languages
-- **AI-Powered** — Local AI assistant (no cloud, no data leaving your device)
+- **Local AI (partial)** — Runs in-browser, nothing leaves your device. Semantic
+  message search uses real local embeddings (`@xenova/transformers`). Summarization
+  attempts a local transformer model with an extractive fallback. "Smart replies" are
+  currently canned/pattern-based suggestions, **not** generative AI.
 
 ---
 
@@ -167,14 +179,18 @@ cargo run -p chai-cli
 
 ### Threat Model
 
-| Threat | Mitigation |
-|--------|------------|
-| Server Compromise | E2E encryption — server only sees ciphertext |
-| Man-in-the-Middle | TLS + cryptographic identity verification |
-| Credential Theft | FIDO2 hardware keys — nothing to steal |
-| Message Tampering | HMAC authentication on all messages |
-| Metadata Leakage | Minimal logging, encrypted at rest |
-| Replay Attacks | Message counters + ratcheting keys |
+| Threat | Status |
+|--------|--------|
+| Passive server / content at rest | ✅ Mitigated — server stores and relays ciphertext only for message bodies |
+| Active (malicious) server / MITM | ❌ **Not mitigated yet** — no identity-key verification (safety numbers / QR); clients trust server-provided keys (no TOFU) |
+| Credential theft | ✅ Passwordless — FIDO2 hardware keys / identity keys, nothing to phish |
+| Message tampering (in transit) | ✅ AEAD (AES-256-GCM) on the Double Ratchet payload |
+| File attachment confidentiality | ❌ **Not mitigated** — attachments stored server-side in cleartext |
+| Metadata (who/when/size/membership) | ❌ Visible to the server — not a zero-knowledge design |
+| Replay attacks | ✅ Message counters + ratcheting keys |
+
+> These rows reflect the **current** code, not an aspiration. See
+> [Current Limitations & Security Caveats](CLAUDE.md#current-limitations--security-caveats).
 
 ### Cryptographic Primitives
 
@@ -186,7 +202,10 @@ cargo run -p chai-cli
 
 ### Audit Status
 
-> This project is under active development. A professional security audit is planned before production deployment.
+> **Not audited.** The Signal-protocol stack here is a hand-rolled, independent
+> implementation (not libsignal/vodozemac) and has **not** undergone a professional
+> security review. Do not rely on it for high-risk communication. A mature deployment
+> should adopt an audited protocol library and ship identity-key verification first.
 
 ---
 

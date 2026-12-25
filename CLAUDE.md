@@ -6,11 +6,47 @@
 
 **Chai.im** is a secure, high-throughput end-to-end encrypted chat platform featuring:
 
-- **E2E Encryption**: Signal Protocol (X3DH + Double Ratchet)
-- **Authentication**: FIDO2/WebAuthn with hardware tokens
+- **E2E Encryption**: Hand-rolled Signal Protocol (X3DH + Double Ratchet), message bodies only
+- **Authentication**: FIDO2/WebAuthn + Ed25519 identity keys (passwordless)
 - **Clients**: Next.js PWA (web) + Ratatui TUI (terminal)
-- **AI Features**: Local-only AI assistance (privacy-first)
-- **Infrastructure**: Rust backend on Fly.io, Next.js frontend (host-agnostic), PostgreSQL
+- **AI Features**: Local-only, in-browser; partial (see below) — semantic search is real, smart replies are canned
+- **Infrastructure**: Single-node Rust backend on Fly.io, Next.js frontend (host-agnostic), **PostgreSQL** (SQLx)
+
+> **Read [Current Limitations & Security Caveats](#current-limitations--security-caveats) before making any security claim about this project.** The E2E guarantee holds against a passive/honest server, not an active one; attachments and metadata are not protected; the crypto is unaudited.
+
+## Current Limitations & Security Caveats
+
+These are real, current properties of the code — stated plainly, without spin. Do not
+describe Chai.im as "zero knowledge" or say "we cannot read your messages" without the
+qualifications below.
+
+1. **No identity-key verification / no TOFU.** There is no working safety-number or QR
+   verification flow wired into the clients (`PeerIdentityExchange.tsx` and
+   `lib/crypto/peerIdentity.ts` exist but are not used anywhere in the app). Clients
+   accept whatever prekey bundles / identity keys the server provides. A malicious or
+   compromised server can therefore **MITM conversations undetected**. The "end-to-end"
+   guarantee holds against a *passive / honest-but-curious* server, but **not an active
+   one** until verification ships.
+2. **File attachments are NOT end-to-end encrypted.** Uploaded files are stored
+   server-side in cleartext (`handlers/files.rs` performs no encryption; there are no
+   per-file keys). Only message *bodies* are E2E encrypted.
+3. **Metadata is visible to the server.** Sender/recipient IDs, timestamps, message
+   sizes, and group membership are all in plaintext in PostgreSQL. This is **not** a
+   zero-knowledge system.
+4. **Single-node backend.** Connection, presence, and auth-challenge state live in
+   in-memory `DashMap`s per process (`ws/connection.rs`). It does **not** scale
+   horizontally today — realistic ceiling is roughly hundreds to low-thousands of
+   concurrent users — and there is **no rate limiting** on the API/WS endpoints.
+5. **No cross-device or history sync.** 1:1 messages are store-and-forward and are
+   marked delivered/removed after delivery; there is no history-fetch protocol message.
+   A new device, a reinstall, or cleared local storage starts with an **empty** history.
+6. **Group messaging is online-only and lossy.** Group fan-out only reaches currently
+   online members; offline members miss both messages and sender-key distributions.
+   There is **no sender-key rotation on member removal**, so a removed member can still
+   decrypt future group messages until each sender rotates their key.
+7. **Hand-rolled Signal-protocol crypto, not professionally audited.** `chai-crypto` is
+   an independent implementation, not libsignal/vodozemac, and has had no external
+   security review. Adopt an audited library before making any production security claim.
 
 ## Quick Reference
 
@@ -301,6 +337,15 @@ Web client automatically tries port 3001 if 3000 is busy. Backend uses 8080.
 
 ## Development Session Checkpoint (Feb 8, 2026)
 
+> ⚠️ **HISTORICAL — snapshot from Feb 8, 2026, kept for context only.** Several
+> status lines below are now out of date. Where this checkpoint, the "Current Sprint"
+> tables, and the "What's Working" lists disagree with the sections above
+> ([Current Limitations & Security Caveats](#current-limitations--security-caveats),
+> Database, Local AI, Group E2E), **the sections above win.** Specifically, since this
+> snapshot: Local AI is **re-enabled** (not disabled), Sender-Keys group E2E is
+> **implemented** (not pending), Double-Ratchet **session persistence** and **read
+> receipts** now work, and the database is (and always was) **PostgreSQL, not SQLite**.
+
 ### Latest Session Summary
 
 Group chat frontend UI complete: GroupInfoPanel, MemberList, AddMemberDialog, InviteLinkDialog, sender name labels, group store. Also includes group WS protocol, message search, file attachments, and CLI fixes from earlier in the session. PR #31 merged.
@@ -344,8 +389,8 @@ Feature screenshots captured in `docs/screenshots/`:
 | Feature | Status |
 |---------|--------|
 | User Registration (WebAuthn + Identity Key) | ✅ |
-| E2E Encryption (Signal Protocol) | ✅ |
-| 1:1 Messaging | ✅ |
+| E2E Encryption (Signal Protocol) — message bodies, passive-server threat model only; **no key verification**, see Caveats | ✅ (qualified) |
+| 1:1 Messaging (online delivery; no history sync across devices) | ✅ |
 | Self-Chat (Notes to Self) | ✅ |
 | Emoji Picker + Autocomplete | ✅ |
 | Keyboard Shortcuts | ✅ |
@@ -363,15 +408,19 @@ Feature screenshots captured in `docs/screenshots/`:
 | **Encryption Demo** | ✅ Deployed |
 | **Waitlist Signup** | ✅ Deployed |
 | **Security Badges** | ✅ Deployed |
-| **Local AI Features** | ⚠️ Disabled (see Known Issues) |
+| **Local AI Features** | ✅ Re-enabled (semantic search real; summarization model+fallback; smart replies canned) |
+| **Group E2E (Sender Keys)** | ✅ Implemented (online-only; no rotation on removal — see Caveats) |
+| **Session persistence (Double Ratchet)** | ✅ `import_session` implemented; sessions survive reload |
+| **Read receipts** | ✅ Now actually sent (`markRead` → WS) |
 
-### What's Pending
+### What's Pending (updated)
 | Feature | Priority |
 |---------|----------|
-| Re-enable @xenova/transformers AI features | High |
-| Sender Keys protocol for group E2E encryption | Medium |
-| File attachment E2E encryption (per-file keys) | Medium |
-| Offline message queue | Low |
+| Identity-key verification (safety numbers / QR) — see Caveat #1 | High |
+| File attachment E2E encryption (per-file keys) — see Caveat #2 | High |
+| Sender-key rotation on member removal — see Caveat #6 | Medium |
+| Offline / history sync + offline message queue — see Caveats #5, #6 | Medium |
+| Horizontal scale (shared presence/connection state) + rate limiting — see Caveat #4 | Medium |
 
 ### Known Issues
 
@@ -382,11 +431,16 @@ Feature screenshots captured in `docs/screenshots/`:
   (Settings → Integrations / Installed GitHub Apps) to stop the stale failing check on PRs.
 - A new frontend deploy target has not been chosen yet (see "Frontend (host-agnostic)" above).
 
-**@xenova/transformers Disabled**
-- The ML package was temporarily removed due to native dependency issues (sharp, onnxruntime-node)
-- AI features (summarization, smart replies, semantic search) are disabled
-- Code gracefully handles missing package
-- **To re-enable**: Add back to package.json with proper serverExternalPackages config
+**Local AI (@xenova/transformers) — RE-ENABLED (update to the note below)**
+- `@xenova/transformers` is back in `apps/web/package.json` and lazy-loaded in
+  `apps/web/src/lib/ai/local-ai.ts` with graceful fallback if it fails to load.
+- **Semantic message search** is real: wired into `SearchModal` (opt-in toggle),
+  ranks messages by meaning using local embeddings, runs entirely in the browser.
+- **Summarization** attempts a real local transformer model and falls back to an
+  extractive heuristic if the model is unavailable.
+- **Smart replies** are **pattern-based / canned suggestions only** — not generative
+  AI ("Full AI generation requires larger models"). Do not describe them as real AI.
+- All AI runs client-side; nothing is sent to a server.
 
 ### Recent Implementations
 
@@ -575,15 +629,20 @@ See `IMPLEMENTATION_PLAN.md` for detailed task breakdown.
 
 ## Current Sprint (Feb 8, 2026)
 
+> ⚠️ **HISTORICAL snapshot.** Status cells reflect Feb 8, 2026. Current reality:
+> LOCAL-AI is re-enabled (partial), and group E2E (Sender Keys) is implemented. See
+> [Current Limitations & Security Caveats](#current-limitations--security-caveats).
+
 ### Parallel Implementation Tracks
 
 | Track | Status | Description |
 |-------|--------|-------------|
 | LAUNCH-PAGE | ✅ Deployed | Launch page, countdown, waitlist |
-| DEPLOYMENT | ✅ Complete | Fly.io backend; frontend host-agnostic (Vercel removed) |
-| WEB-REALTIME | ✅ Complete | Typing indicators, read receipts |
+| DEPLOYMENT | ✅ Complete | Fly.io backend (single node); frontend host-agnostic (Vercel removed) |
+| WEB-REALTIME | ✅ Complete | Typing indicators, read receipts (now sent) |
 | EMOJI | ✅ Complete | Emoji picker, reactions |
-| LOCAL-AI | ⚠️ Disabled | @xenova/transformers needs fix |
+| LOCAL-AI | ✅ Re-enabled | Semantic search real; summarization model+fallback; smart replies canned |
+| GROUP-E2E | ✅ Implemented | Sender Keys (online-only; no rotation on member removal) |
 | CLI-CRYPTO | ✅ Complete | E2E encryption integration |
 | CLI-AUTH | ✅ Complete | Login/register TUI screens |
 | GROUP-CHAT-WS | ✅ Complete | Group chat WebSocket protocol |
@@ -609,7 +668,10 @@ See `IMPLEMENTATION_PLAN.md` for detailed task breakdown.
 - [x] Member management UI (AddMemberDialog, remove, role badges)
 - [x] Invite links (InviteLinkDialog with max uses/expiry)
 - [x] Zustand group store with REST API client
-- [ ] Sender keys protocol (E2E group encryption)
+- [x] Sender Keys protocol (E2E group encryption) — `chai-crypto/src/sender_key.rs`,
+      session.rs group methods, protocol `DistributeSenderKey`/`GroupMessage`, server + client wired
+- [ ] Sender-key **rotation on member removal** (removed member can still read until senders rotate)
+- [ ] Offline delivery of group messages / sender-key distributions (currently online-only)
 
 **Message Search** (✅ Complete):
 - [x] Client-side full-text search across messages
@@ -624,13 +686,13 @@ See `IMPLEMENTATION_PLAN.md` for detailed task breakdown.
 - [x] Web client upload API
 - [x] AttachmentDisplay component (image previews, file cards)
 - [x] File upload button in chat input
-- [ ] E2E encryption for file content (per-file AES keys)
+- [ ] **E2E encryption for file content** (per-file AES keys) — files are currently stored in cleartext server-side (Caveat #2)
 
-**Local AI Features** (⚠️ Temporarily Disabled):
-- [ ] Re-add @xenova/transformers with proper config
-- [ ] Message summarization
-- [ ] Smart replies
-- [ ] Semantic search
+**Local AI Features** (✅ Re-enabled, partial — in-browser only):
+- [x] Re-added `@xenova/transformers` (lazy-loaded with graceful fallback)
+- [x] Semantic search (real local embeddings, wired into SearchModal)
+- [~] Message summarization (real local model, with extractive fallback)
+- [~] Smart replies — **pattern-based / canned only, not generative AI**
 - [ ] Translation
 
 **CLI Client**:
@@ -688,6 +750,14 @@ Chai.im uses a **passwordless, identity-key based authentication** model:
 
 ## Peer Identity Exchange
 
+> ⚠️ **Not wired into the app.** The helper code exists
+> (`apps/web/src/lib/crypto/peerIdentity.ts`, `components/PeerIdentityExchange.tsx`) and
+> the safety-number computation below is defined, but **no screen in the app actually
+> uses it** — there is no verification UI in the message flow. As a result the client
+> performs **no key verification / no TOFU** and trusts server-provided keys. Treat
+> this section as a design intent, not shipped protection. See
+> [Caveat #1](#current-limitations--security-caveats).
+
 For adding contacts without centralized lookup:
 
 ### Exchange Methods
@@ -718,6 +788,7 @@ interface IdentityCard {
 ```
 
 ### Safety Numbers
+*(Defined but not surfaced in the UI — see the warning at the top of this section.)*
 Computed from both identity keys using SHA-256:
 - 60-digit numeric code (12 groups of 5)
 - Short 8-character fingerprint
@@ -725,18 +796,23 @@ Computed from both identity keys using SHA-256:
 
 ## Future Roadmap
 
-1. **Phase 1**: Core messaging ✅ Complete
-2. **Phase 2**: Real-time features & Groups ✅ Complete (backend + frontend)
-3. **Phase 3**: File sharing & media ✅ Infrastructure complete, E2E file encryption pending
-4. **Phase 4**: Mobile apps (iOS/Android)
-5. **Phase 5**: Federation (Matrix-like)
+1. **Phase 1**: Core messaging ✅ Complete (1:1 Double Ratchet; session persistence works)
+2. **Phase 2**: Real-time features & Groups ✅ Complete; group E2E (Sender Keys) implemented but online-only with no rotation on removal
+3. **Phase 3**: File sharing & media ✅ Infrastructure complete — **E2E file encryption still pending (files are cleartext server-side)**
+4. **Phase 3.5 (security hardening, before any production claim)**: identity-key verification / TOFU, sender-key rotation, offline/history sync, horizontal scale + rate limiting, and adopting an audited crypto library
+5. **Phase 4**: Mobile apps (iOS/Android)
+6. **Phase 5**: Federation (Matrix-like)
 
 ## Database
 
-Using **SQLite** for lightweight embedded storage:
-- Custom emojis
-- Message reactions
-- Group metadata
-- Invite links
+The server uses **PostgreSQL** via SQLx (runtime queries — no compile-time
+`query_as!` macros). This is the only database: there is no SQLite anywhere in the
+codebase. See `crates/chai-server/src/state.rs` (`PgPool` / `PgPoolOptions`) and the
+migrations in `crates/chai-server/migrations/*.sql` (`001_initial` … `006_attachments`).
+
+Stored in PostgreSQL: users and identity keys, WebAuthn credentials, prekey bundles and
+one-time prekeys, encrypted messages (ciphertext), groups and membership, group sender
+keys, channels/threads, contacts, waitlist, and attachment metadata. The web client uses
+IndexedDB for local client-side state.
 
 See `IMPLEMENTATION_PLAN.md` for schema details.
